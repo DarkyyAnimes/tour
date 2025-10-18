@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Panel - Tournament App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <style>
+         .bottom-nav-active { color: #0ea5e9; }
+    </style>
+</head>
+<body class="bg-gray-100">
+
+    <div id="app" class="max-w-md mx-auto bg-gray-50 min-h-screen">
+        
+        <!-- Auth Page -->
+        <div id="auth-page" class="p-4 pt-16">
+            <div class="bg-white p-6 rounded-lg shadow-md">
+                 <h2 class="text-2xl font-bold text-center text-gray-800 mb-6">Admin Login</h2>
+                <input id="login-email" type="email" placeholder="Admin Email" class="w-full p-3 mb-4 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400">
+                <input id="login-password" type="password" placeholder="Password" class="w-full p-3 mb-4 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400">
+                <button id="login-btn" class="w-full text-white font-bold py-3 rounded-lg bg-gradient-to-r from-blue-500 to-teal-400 hover:opacity-90">Login</button>
+                <p id="auth-error" class="text-red-500 text-center mt-4"></p>
+            </div>
+        </div>
+
+        <!-- Main App Content -->
+        <div id="main-app" class="hidden">
+            <header class="sticky top-0 bg-white shadow-md z-10 p-4 flex justify-between items-center">
+                <h1 id="page-title" class="text-xl font-bold text-gray-800">Admin Dashboard</h1>
+            </header>
+
+            <main id="content-area" class="p-4 pb-20">
+                <!-- Admin pages will be rendered here -->
+            </main>
+
+            <nav class="fixed bottom-0 max-w-md w-full bg-white shadow-lg border-t border-gray-200 flex justify-around">
+                <button data-page="dashboard" class="nav-btn flex-1 text-center py-3 text-gray-500 bottom-nav-active">
+                    <i class="fas fa-tachometer-alt text-xl"></i><span class="block text-xs">Dashboard</span>
+                </button>
+                 <button data-page="requests" class="nav-btn flex-1 text-center py-3 text-gray-500">
+                    <i class="fas fa-exchange-alt text-xl"></i><span class="block text-xs">Requests</span>
+                </button>
+                <button data-page="tournaments" class="nav-btn flex-1 text-center py-3 text-gray-500">
+                    <i class="fas fa-trophy text-xl"></i><span class="block text-xs">Tournaments</span>
+                </button>
+                <button data-page="users" class="nav-btn flex-1 text-center py-3 text-gray-500">
+                    <i class="fas fa-users text-xl"></i><span class="block text-xs">Users</span>
+                </button>
+                <button data-page="settings" class="nav-btn flex-1 text-center py-3 text-gray-500">
+                    <i class="fas fa-cog text-xl"></i><span class="block text-xs">Settings</span>
+                </button>
+            </nav>
+        </div>
+    </div>
+
+<script>
+        // --- FIREBASE CONFIG ---
+        const firebaseConfig = {
+              apiKey: "AIzaSyBoRxv4HotW5Wr-_GLd_51A-xR898U9dXE",
+  authDomain: "tournaments-a6cf5.firebaseapp.com",
+  databaseURL: "https://tournaments-a6cf5-default-rtdb.firebaseio.com",
+  projectId: "tournaments-a6cf5",
+  storageBucket: "tournaments-a6cf5.firebasestorage.app",
+  messagingSenderId: "980829848681",
+  appId: "1:980829848681:web:b2e734612eee0eb0e58ef8"
+};
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.database();
+        let currentAdmin = null;
+
+        // --- AUTH LOGIC ---
+        const authPage = document.getElementById('auth-page');
+        const mainApp = document.getElementById('main-app');
+        document.getElementById('login-btn').addEventListener('click', () => {
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+            auth.signInWithEmailAndPassword(email, password)
+                .catch(error => { document.getElementById('auth-error').textContent = error.message; });
+        });
+        auth.onAuthStateChanged(user => {
+            if (user) {
+                currentAdmin = user;
+                authPage.classList.add('hidden');
+                mainApp.classList.remove('hidden');
+                loadPage('dashboard');
+            } else {
+                currentAdmin = null;
+                authPage.classList.remove('hidden');
+                mainApp.classList.add('hidden');
+            }
+        });
+
+        // --- NAVIGATION ---
+        const contentArea = document.getElementById('content-area');
+        const pageTitle = document.getElementById('page-title');
+        const navButtons = document.querySelectorAll('.nav-btn');
+        navButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                loadPage(btn.dataset.page);
+                navButtons.forEach(b => b.classList.remove('bottom-nav-active'));
+                btn.classList.add('bottom-nav-active');
+            });
+        });
+
+        function loadPage(page, param = null) {
+            contentArea.innerHTML = '<div class="text-center p-8">Loading...</div>';
+            const pageName = page.replace('-', ' ').replace(/\b\w/g, l => l.toUpperCase());
+            pageTitle.textContent = pageName;
+            
+            switch (page) {
+                case 'dashboard': renderDashboard(); break;
+                case 'requests': renderRequestsPage(); break;
+                case 'tournaments': renderAllTournaments(); break;
+                case 'create-tournament': renderCreateTournamentForm(); break;
+                case 'manage-tournament': renderManageTournament(param); break;
+                case 'users': renderUsers(); break;
+                case 'settings': renderSettings(); break;
+            }
+        }
+        
+        // --- PAGE RENDERERS ---
+        async function renderDashboard() {
+            const usersSnap = await db.ref('users').once('value');
+            const tournamentsSnap = await db.ref('tournaments').once('value');
+            const totalUsers = usersSnap.numChildren();
+            const totalTournaments = tournamentsSnap.numChildren();
+            let totalPrize = 0;
+            let totalRevenue = 0;
+
+            tournamentsSnap.forEach(snap => {
+                const t = snap.val();
+                if (t.status === 'Completed' && t.prizePool) {
+                    totalPrize += parseFloat(t.prizePool);
+                }
+                if (t.participants && t.commission && t.entryFee) {
+                     const participantCount = Object.keys(t.participants).length;
+                     totalRevenue += (participantCount * parseFloat(t.entryFee) * parseFloat(t.commission)) / 100;
+                }
+            });
+
+            contentArea.innerHTML = `
+                <div class="grid grid-cols-2 gap-4 mb-6">
+                    <div class="bg-blue-50 border border-blue-200 p-4 rounded-lg shadow-md text-center"><p class="text-2xl font-bold text-blue-600">${totalUsers}</p><p class="text-sm text-gray-500">Total Users</p></div>
+                    <div class="bg-teal-50 border border-teal-200 p-4 rounded-lg shadow-md text-center"><p class="text-2xl font-bold text-teal-600">${totalTournaments}</p><p class="text-sm text-gray-500">Total Tournaments</p></div>
+                    <div class="bg-green-50 border border-green-200 p-4 rounded-lg shadow-md text-center"><p class="text-2xl font-bold text-green-600">रु${totalPrize.toFixed(2)}</p><p class="text-sm text-gray-500">Prize Distributed</p></div>
+                    <div class="bg-yellow-50 border border-yellow-200 p-4 rounded-lg shadow-md text-center"><p class="text-2xl font-bold text-yellow-600">रु${totalRevenue.toFixed(2)}</p><p class="text-sm text-gray-500">Total Revenue</p></div>
+                </div>
+                <button onclick="loadPage('create-tournament')" class="w-full text-white font-bold py-3 rounded-lg bg-gradient-to-r from-green-500 to-teal-500 hover:opacity-90"><i class="fas fa-plus mr-2"></i>Create New Tournament</button>
+            `;
+        }
+        
+        function renderRequestsPage() {
+            contentArea.innerHTML = `
+                <div class="bg-white p-4 rounded-lg shadow-md border border-gray-200">
+                    <h3 class="font-bold text-lg text-green-700 mb-3">Pending Deposit Requests</h3>
+                    <div id="deposit-requests-list" class="space-y-3"></div>
+                </div>
+                <div class="bg-white p-4 rounded-lg shadow-md border border-gray-200 mt-6">
+                    <h3 class="font-bold text-lg text-red-700 mb-3">Pending Withdrawal Requests</h3>
+                    <div id="withdrawal-requests-list" class="space-y-3"></div>
+                </div>
+            `;
+            loadDepositRequests();
+            loadWithdrawalRequests();
+        }
+        
+        function renderAllTournaments() { /* ... same as before ... */ 
+             contentArea.innerHTML = `<div class="flex justify-between items-center mb-4"><h2 class="text-2xl font-bold text-gray-800">Tournaments</h2><button onclick="loadPage('create-tournament')" class="text-white font-semibold py-2 px-4 rounded-lg bg-gradient-to-r from-green-500 to-teal-500 text-sm">Create New</button></div><div id="all-tournaments-list" class="space-y-4"></div>`;
+            const listEl = document.getElementById('all-tournaments-list');
+            db.ref('tournaments').on('value', snapshot => {
+                listEl.innerHTML = '';
+                 if (!snapshot.exists()) { listEl.innerHTML = '<p class="text-gray-500">No tournaments created yet.</p>'; return; }
+                snapshot.forEach(childSnapshot => {
+                    const id = childSnapshot.key;
+                    const t = childSnapshot.val();
+                    const card = document.createElement('div');
+                    card.className = "bg-white border border-gray-200 p-4 rounded-lg shadow-md";
+                    card.innerHTML = `<div class="flex justify-between items-start"><div><h3 class="font-bold text-lg text-gray-800">${t.title}</h3><p class="text-sm text-gray-500">${t.gameName}</p></div><span class="text-xs font-semibold px-2 py-1 rounded-full ${t.status === 'Upcoming' ? 'bg-blue-100 text-blue-700' : (t.status === 'Live' ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-700')}">${t.status}</span></div><div class="flex justify-end space-x-2 mt-4"><button onclick="deleteTournament('${id}')" class="text-red-500 font-semibold text-sm">Delete</button><button onclick="loadPage('manage-tournament', '${id}')" class="bg-blue-500 text-white font-semibold px-3 py-1 rounded-md text-sm">Manage</button></div>`;
+                    listEl.prepend(card);
+                });
+            });
+        } 
+        
+        async function renderManageTournament(tournamentId) {
+            const snap = await db.ref('tournaments/' + tournamentId).once('value');
+            const t = snap.val();
+            let participantsHtml = '<p class="text-gray-500 text-sm">No participants.</p>';
+            let winnerOptions = '';
+            if (t.participants) {
+                participantsHtml = Object.entries(t.participants).map(([uid, data]) => `<div class="bg-gray-50 p-3 rounded-md"><p class="font-semibold">${data.username}</p><p class="text-sm text-gray-600">Result: ${data.gameResult || 'N/A'}</p></div>`).join('');
+                winnerOptions = Object.entries(t.participants).map(([uid, data]) => `<option value="${uid}">${data.username}</option>`).join('');
+            }
+            contentArea.innerHTML = `<button onclick="loadPage('tournaments')" class="text-blue-500 mb-4">&larr; Back</button><h2 class="text-2xl font-bold text-gray-800 mb-4">${t.title}</h2><div class="bg-white p-4 rounded-lg shadow-md border mb-4"><h3 class="font-bold mb-2">Update Details</h3><label class="block text-sm font-medium">Status</label><select id="t-status" class="w-full p-2 mb-2 border rounded-md"><option value="Upcoming" ${t.status === 'Upcoming' ? 'selected' : ''}>Upcoming</option><option value="Live" ${t.status === 'Live' ? 'selected' : ''}>Live</option><option value="Completed" ${t.status === 'Completed' ? 'selected' : ''}>Completed</option></select><label class="block text-sm font-medium">Game Room ID</label><input id="t-roomId" type="text" value="${t.roomId || ''}" class="w-full p-2 mb-2 border rounded-md"><label class="block text-sm font-medium">Password</label><input id="t-roomPass" type="text" value="${t.roomPass || ''}" class="w-full p-2 mb-4 border rounded-md"><button onclick="updateTournamentDetails('${tournamentId}')" class="w-full text-white font-bold py-2 rounded-lg bg-gradient-to-r from-blue-500 to-teal-400">Save</button></div><div class="bg-white p-4 rounded-lg shadow-md border mb-4"><h3 class="font-bold mb-2">Declare Winner</h3><select id="winner-select" class="w-full p-2 mb-2 border rounded-md" ${t.status === 'Completed' ? 'disabled' : ''}><option value="">Select a winner...</option>${winnerOptions}</select><button onclick="declareWinner('${tournamentId}')" class="w-full text-white font-bold py-2 rounded-lg bg-gradient-to-r from-green-500 to-teal-500" ${t.status === 'Completed' ? 'disabled' : ''}>Declare & Distribute</button>${t.status === 'Completed' ? '<p class="text-xs text-center mt-2 text-green-600">Tournament completed.</p>' : ''}</div><div class="bg-white p-4 rounded-lg shadow-md border"><h3 class="font-bold mb-2">Participants (${Object.keys(t.participants || {}).length})</h3><div class="space-y-2">${participantsHtml}</div></div>`;
+        }
+
+        function renderCreateTournamentForm() {
+            contentArea.innerHTML = `<button onclick="loadPage('tournaments')" class="text-blue-500 mb-4">&larr; Back</button><h2 class="text-2xl font-bold text-gray-800 mb-4">New Tournament</h2><div class="bg-white p-4 rounded-lg shadow-md border space-y-4"><input id="t-title" type="text" placeholder="Title" class="w-full p-3 border rounded-lg"><input id="t-game" type="text" placeholder="Game Name" class="w-full p-3 border rounded-lg"><div class="grid grid-cols-2 gap-4"><input id="t-fee" type="number" placeholder="Entry Fee" class="w-full p-3 border rounded-lg"><input id="t-prize" type="number" placeholder="Prize Pool" class="w-full p-3 border rounded-lg"></div><div class="grid grid-cols-2 gap-4"><input id="t-time" type="datetime-local" class="w-full p-3 border rounded-lg"><input id="t-commission" type="number" placeholder="Commission %" class="w-full p-3 border rounded-lg"></div><select id="t-game-type" class="w-full p-3 border rounded-lg"><option value="">Select Game Type</option><option value="Rock, Paper, Scissors">Rock, Paper, Scissors</option><option value="Quiz">Quiz</option></select><div id="quiz-builder" class="hidden space-y-4 border-t pt-4"><h3 class="font-bold text-lg">Quiz Builder</h3><div id="questions-container"></div><button id="add-question-btn" class="text-blue-500 font-semibold">+ Add Question</button></div><button id="create-tournament-btn" class="w-full text-white font-bold py-3 rounded-lg bg-gradient-to-r from-green-500 to-teal-500">Create</button></div>`;
+            const gameTypeSelector = document.getElementById('t-game-type');
+            const quizBuilder = document.getElementById('quiz-builder');
+            gameTypeSelector.addEventListener('change', () => { quizBuilder.classList.toggle('hidden', gameTypeSelector.value !== 'Quiz'); });
+            document.getElementById('add-question-btn').addEventListener('click', () => {
+                const qIndex = document.getElementById('questions-container').children.length;
+                const qDiv = document.createElement('div');
+                qDiv.className = 'p-3 border rounded-md bg-gray-50 relative';
+                qDiv.innerHTML = `<button class="absolute top-2 right-2 text-red-500" onclick="this.parentElement.remove()">X</button><input type="text" placeholder="Question ${qIndex + 1}" class="q-question w-full p-2 mb-2 border rounded"><input type="text" placeholder="Option 1" class="q-option w-full p-2 mb-2 border rounded"><input type="text" placeholder="Option 2" class="q-option w-full p-2 mb-2 border rounded"><input type="text" placeholder="Option 3" class="q-option w-full p-2 mb-2 border rounded"><input type="number" min="0" max="2" placeholder="Correct Answer Index (0, 1, or 2)" class="q-correct w-full p-2 border rounded">`;
+                document.getElementById('questions-container').appendChild(qDiv);
+            });
+            document.getElementById('create-tournament-btn').addEventListener('click', createTournament);
+        }
+
+        async function renderUsers() {
+             contentArea.innerHTML = `<h2 class="text-2xl font-bold text-gray-800 mb-4">All Users</h2><div id="users-list" class="space-y-3"></div>`;
+            const listEl = document.getElementById('users-list');
+            db.ref('users').on('value', snapshot => {
+                listEl.innerHTML = '';
+                snapshot.forEach(childSnapshot => {
+                    const userId = childSnapshot.key;
+                    const user = childSnapshot.val();
+                    const card = document.createElement('div');
+                    card.className = "bg-white border border-gray-200 p-4 rounded-lg shadow-md flex justify-between items-center";
+                    card.innerHTML = `
+                        <div>
+                            <p class="font-bold text-gray-800">${user.username}</p>
+                            <p class="text-sm text-gray-500">${user.email}</p>
+                        </div>
+                        <div class="flex items-center space-x-3">
+                            <p class="font-semibold text-green-600">रु${(user.wallet || 0).toFixed(2)}</p>
+                            <button onclick="deleteUser('${userId}', '${user.email}')" class="text-red-500 hover:text-red-700 text-lg">
+                                <i class="fas fa-trash-alt"></i>
+                            </button>
+                        </div>
+                    `;
+                    listEl.appendChild(card);
+                });
+            });
+        }
+        
+        // --- DATA MANIPULATION (CRUD) ---
+        function createTournament() { /* Unchanged from previous version */ 
+            const tournament = { title: document.getElementById('t-title').value, gameName: document.getElementById('t-game').value, entryFee: parseFloat(document.getElementById('t-fee').value), prizePool: parseFloat(document.getElementById('t-prize').value), matchTime: document.getElementById('t-time').value, commission: parseFloat(document.getElementById('t-commission').value), gameType: document.getElementById('t-game-type').value, status: 'Upcoming', createdAt: new Date().toISOString() };
+            if (tournament.gameType === 'Quiz') {
+                tournament.questions = [];
+                document.querySelectorAll('#questions-container > div').forEach(qDiv => {
+                    const question = qDiv.querySelector('.q-question').value, options = Array.from(qDiv.querySelectorAll('.q-option')).map(opt => opt.value), correctAnswer = qDiv.querySelector('.q-correct').value;
+                    if(question && options.length === 3 && correctAnswer !== '') tournament.questions.push({ question, options, correctAnswer });
+                });
+            }
+            db.ref('tournaments').push(tournament).then(() => { alert('Tournament created!'); loadPage('tournaments'); }).catch(e => alert(e.message));
+        }
+        function deleteTournament(id) { if(confirm('Are you sure?')) db.ref('tournaments/' + id).remove().then(() => alert('Tournament deleted.')).catch(e => alert(e.message)); }
+        function updateTournamentDetails(id) {
+            const updates = { status: document.getElementById('t-status').value, roomId: document.getElementById('t-roomId').value, roomPass: document.getElementById('t-roomPass').value };
+            db.ref('tournaments/' + id).update(updates).then(() => { alert('Tournament updated!'); loadPage('manage-tournament', id); }).catch(e => alert(e.message));
+        }
+        async function declareWinner(tournamentId) {
+            const winnerId = document.getElementById('winner-select').value;
+            if (!winnerId) { alert('Please select a winner.'); return; }
+            const tRef = db.ref('tournaments/' + tournamentId), winnerRef = db.ref('users/' + winnerId);
+            try {
+                const tSnap = await tRef.once('value'), tournament = tSnap.val();
+                await tRef.update({ status: 'Completed' });
+                await tRef.child(`participants/${winnerId}/status`).set('Winner');
+                const prize = parseFloat(tournament.prizePool);
+                await winnerRef.child('wallet').transaction(balance => (balance || 0) + prize);
+                await winnerRef.child('transactions').push().set({ amount: prize, type: 'credit', description: `Won: ${tournament.title}`, timestamp: new Date().toISOString() });
+                alert('Winner declared and prize distributed!');
+                loadPage('manage-tournament', tournamentId);
+            } catch(error) { alert('Failed: ' + error.message); }
+        }
+
+        async function deleteUser(userId, userEmail) {
+            if (confirm(`Are you sure you want to delete user ${userEmail}? This will only remove their data from the Realtime Database.`)) {
+                try {
+                    // Delete user data from Realtime Database
+                    await db.ref('users/' + userId).remove();
+                    
+                    // NOTE: Deleting the Firebase Authentication user requires server-side code (e.g., Firebase Admin SDK). 
+                    // Since this is a client-side app, we only delete the Realtime Database entry.
+                    // The user will no longer be able to use the app, as it relies on the 'users/' entry.
+                    alert(`User ${userEmail} data has been removed from the database.`);
+                    // The 'on' listener in renderUsers will refresh the list automatically.
+                } catch(error) {
+                    alert('Failed to delete user: ' + error.message);
+                }
+            }
+        }
+
+        function loadDepositRequests() {
+            const listEl = document.getElementById('deposit-requests-list');
+            db.ref('depositRequests').orderByChild('status').equalTo('pending').on('value', snapshot => {
+                listEl.innerHTML = '';
+                if (!snapshot.exists()) { listEl.innerHTML = '<p class="text-gray-500 text-sm">No pending deposit requests.</p>'; return; }
+                snapshot.forEach(child => {
+                    const req = child.val();
+                    const reqId = child.key;
+                    const card = document.createElement('div');
+                    card.className = "bg-green-50 border border-green-200 p-3 rounded-md";
+                    card.innerHTML = `
+                        <div class="flex justify-between items-center">
+                            <div>
+                                <p class="font-bold">रु${req.amount.toFixed(2)}</p>
+                                <p class="text-sm text-gray-700">${req.username}</p>
+                                <p class="text-xs text-gray-500">${new Date(req.timestamp).toLocaleString()}</p>
+                            </div>
+                            <div class="flex space-x-2">
+                                <button onclick="rejectDeposit('${reqId}')" class="px-3 py-1 bg-red-500 text-white rounded-md text-sm font-semibold">Reject</button>
+                                <button onclick="approveDeposit('${reqId}', '${req.userId}', ${req.amount})" class="px-3 py-1 bg-green-500 text-white rounded-md text-sm font-semibold">Approve</button>
+                            </div>
+                        </div>
+                    `;
+                    listEl.prepend(card);
+                });
+            });
+        }
+        
+        function loadWithdrawalRequests() {
+            const listEl = document.getElementById('withdrawal-requests-list');
+            db.ref('withdrawalRequests').orderByChild('status').equalTo('pending').on('value', snapshot => {
+                listEl.innerHTML = '';
+                if (!snapshot.exists()) { listEl.innerHTML = '<p class="text-gray-500 text-sm">No pending withdrawal requests.</p>'; return; }
+                snapshot.forEach(child => {
+                    const req = child.val();
+                    const reqId = child.key;
+                    const card = document.createElement('div');
+                    card.className = "bg-red-50 border border-red-200 p-3 rounded-md";
+                    card.innerHTML = `
+                         <div class="flex justify-between items-center">
+                            <div>
+                                <p class="font-bold">रु${req.amount.toFixed(2)}</p>
+                                <p class="text-sm text-gray-700">${req.username}</p>
+                                <p class="text-sm font-semibold text-blue-600">eSewa: ${req.userEsewaNumber}</p>
+                            </div>
+                            <button onclick="completeWithdrawal('${reqId}', '${req.userId}', ${req.amount})" class="px-3 py-1 bg-blue-500 text-white rounded-md text-sm font-semibold">Mark Completed</button>
+                        </div>
+                    `;
+                    listEl.prepend(card);
+                });
+            });
+        }
+        
+        async function approveDeposit(reqId, userId, amount) {
+            const userRef = db.ref('users/' + userId);
+            // 1. Add money to user's wallet
+            await userRef.child('wallet').transaction(balance => (balance || 0) + amount);
+            // 2. Create a transaction record
+            await userRef.child('transactions').push().set({
+                amount: amount, type: 'credit',
+                description: 'Deposit Approved',
+                timestamp: new Date().toISOString()
+            });
+            // 3. Update the request status
+            await db.ref('depositRequests/' + reqId).update({ status: 'approved' });
+            alert('Deposit approved!');
+        }
+        
+        async function rejectDeposit(reqId) {
+            if (confirm('Are you sure you want to reject this deposit?')) {
+                await db.ref('depositRequests/' + reqId).update({ status: 'rejected' });
+                alert('Deposit rejected.');
+            }
+        }
+        
+        async function completeWithdrawal(reqId, userId, amount) {
+             if (confirm('Have you manually sent the money? This will mark the request as complete.')) {
+                // 1. Update the request status
+                await db.ref('withdrawalRequests/' + reqId).update({ status: 'completed' });
+                // 2. Find and update the original transaction description
+                const transactionsRef = db.ref('users/' + userId + '/transactions');
+                const snapshot = await transactionsRef.orderByChild('description').equalTo('Withdrawal Request (Pending)').limitToLast(1).once('value');
+                if(snapshot.exists()) {
+                    const key = Object.keys(snapshot.val())[0];
+                    await transactionsRef.child(key).update({ description: 'Withdrawal Completed' });
+                }
+                alert('Withdrawal marked as complete.');
+            }
+        }
+
+        function saveAdminSettings() {
+            const esewaNumber = document.getElementById('admin-esewa').value;
+            const qrCodeUrl = document.getElementById('admin-qr').value;
+            db.ref('adminSettings/paymentDetails').set({ esewaNumber, qrCodeUrl })
+                .then(() => alert('Settings saved successfully!'))
+                .catch(error => alert(error.message));
+        }
+    </script>
+</body>
+</html>

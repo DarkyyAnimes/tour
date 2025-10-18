@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tournament App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <style>
+        .bottom-nav-active {
+            color: #0ea5e9; /* A shade of blue-teal */
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+
+    <div id="app" class="max-w-md mx-auto bg-gray-50 min-h-screen">
+
+        <!-- Auth Page -->
+        <div id="auth-page" class="p-4">
+            <div class="bg-white p-6 rounded-lg shadow-md">
+                <div class="flex border-b border-gray-200">
+                    <button id="login-tab-btn" class="flex-1 py-2 text-center font-semibold text-blue-500 border-b-2 border-blue-500">Login</button>
+                    <button id="signup-tab-btn" class="flex-1 py-2 text-center font-semibold text-gray-500">Sign Up</button>
+                </div>
+
+                <!-- Login Form -->
+                <div id="login-form" class="mt-6">
+                    <input id="login-email" type="email" placeholder="Email" class="w-full p-3 mb-4 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400">
+                    <input id="login-password" type="password" placeholder="Password" class="w-full p-3 mb-4 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400">
+                    <button id="login-btn" class="w-full text-white font-bold py-3 rounded-lg bg-gradient-to-r from-blue-500 to-teal-400 hover:opacity-90">Login</button>
+                </div>
+
+                <!-- Signup Form -->
+                <div id="signup-form" class="mt-6 hidden">
+                    <input id="signup-username" type="text" placeholder="Username" class="w-full p-3 mb-4 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400">
+                    <input id="signup-email" type="email" placeholder="Email" class="w-full p-3 mb-4 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400">
+                    <input id="signup-password" type="password" placeholder="Password" class="w-full p-3 mb-4 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400">
+                    <button id="signup-btn" class="w-full text-white font-bold py-3 rounded-lg bg-gradient-to-r from-green-500 to-teal-500 hover:opacity-90">Create Account</button>
+                </div>
+                 <p id="auth-error" class="text-red-500 text-center mt-4"></p>
+            </div>
+        </div>
+
+        <!-- Main App Content -->
+        <div id="main-app" class="hidden">
+            <!-- Sticky Header -->
+            <header class="sticky top-0 bg-white shadow-md z-10 p-4 flex justify-between items-center">
+                <h1 class="text-xl font-bold text-gray-800">Tournament App</h1>
+                <div class="flex items-center space-x-2 text-green-500">
+                    <i class="fas fa-wallet"></i>
+                    <span id="wallet-balance-header" class="font-semibold">रु0.00</span>
+                </div>
+            </header>
+
+            <!-- Dynamic Content Area -->
+            <main id="content-area" class="p-4 pb-20">
+                <!-- Pages will be rendered here -->
+            </main>
+
+            <!-- Bottom Navigation -->
+            <nav class="fixed bottom-0 max-w-md w-full bg-white shadow-lg border-t border-gray-200 flex justify-around">
+                <button data-page="home" class="nav-btn flex-1 text-center py-3 text-gray-500 bottom-nav-active">
+                    <i class="fas fa-home text-xl"></i>
+                    <span class="block text-xs">Home</span>
+                </button>
+                <button data-page="tournaments" class="nav-btn flex-1 text-center py-3 text-gray-500">
+                    <i class="fas fa-trophy text-xl"></i>
+                    <span class="block text-xs">My Tournaments</span>
+                </button>
+                <button data-page="wallet" class="nav-btn flex-1 text-center py-3 text-gray-500">
+                    <i class="fas fa-wallet text-xl"></i>
+                    <span class="block text-xs">Wallet</span>
+                </button>
+                <button data-page="profile" class="nav-btn flex-1 text-center py-3 text-gray-500">
+                    <i class="fas fa-user text-xl"></i>
+                    <span class="block text-xs">Profile</span>
+                </button>
+            </nav>
+        </div>
+    </div>
+
+    <!-- Modals -->
+    <div id="add-money-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-sm">
+            <h3 class="text-xl font-bold text-gray-800 mb-2">Add Money to Wallet</h3>
+            <div class="bg-blue-50 border border-blue-200 rounded-lg p-3 text-center mb-4">
+                <p class="text-sm text-gray-600">Please pay using the details below:</p>
+                <p class="font-bold text-lg text-blue-800" id="admin-esewa-number">Loading...</p>
+                <img id="admin-qr-code" src="" alt="QR Code" class="mx-auto my-2 hidden max-w-full h-32">
+            </div>
+             <p class="text-xs text-gray-500 mb-4 text-center">After paying, submit a request below for approval.</p>
+            <input id="add-money-amount" type="number" placeholder="Enter Amount Sent" class="w-full p-3 mb-4 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-400">
+            <div class="flex justify-end space-x-2">
+                <button onclick="closeModal('add-money-modal')" class="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg">Cancel</button>
+                <button id="add-money-confirm" class="px-4 py-2 text-white rounded-lg bg-gradient-to-r from-green-500 to-teal-500">Submit Request</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="withdraw-money-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-sm">
+            <h3 class="text-xl font-bold text-gray-800 mb-4">Request Withdrawal</h3>
+             <p id="withdraw-notice" class="text-sm text-center text-red-500 mb-4 hidden">Please add your eSewa number in your profile before withdrawing.</p>
+            <input id="withdraw-money-amount" type="number" placeholder="Enter Amount" class="w-full p-3 mb-4 border rounded-lg focus:outline-none focus:ring-2 focus:ring-red-400">
+            <div class="flex justify-end space-x-2">
+                <button onclick="closeModal('withdraw-money-modal')" class="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg">Cancel</button>
+                <button id="withdraw-money-confirm" class="px-4 py-2 text-white rounded-lg bg-gradient-to-r from-red-500 to-orange-500">Submit Request</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center p-4 z-50">
+        <div id="game-modal-content" class="bg-white rounded-lg shadow-xl p-6 w-full max-w-sm">
+            <!-- Game content will be injected here -->
+        </div>
+    </div>
+
+
+    <script>
+        // --- FIREBASE CONFIG ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyBoRxv4HotW5Wr-_GLd_51A-xR898U9dXE",
+  authDomain: "tournaments-a6cf5.firebaseapp.com",
+  databaseURL: "https://tournaments-a6cf5-default-rtdb.firebaseio.com",
+  projectId: "tournaments-a6cf5",
+  storageBucket: "tournaments-a6cf5.firebasestorage.app",
+  messagingSenderId: "980829848681",
+  appId: "1:980829848681:web:b2e734612eee0eb0e58ef8"
+};
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.database();
+        let currentUser = null;
+        let userDataCache = null;
+
+        // --- AUTH LOGIC ---
+        const authPage = document.getElementById('auth-page');
+        const mainApp = document.getElementById('main-app');
+        const loginTabBtn = document.getElementById('login-tab-btn');
+        const signupTabBtn = document.getElementById('signup-tab-btn');
+        const loginForm = document.getElementById('login-form');
+        const signupForm = document.getElementById('signup-form');
+        const authError = document.getElementById('auth-error');
+
+        loginTabBtn.addEventListener('click', () => {
+            loginForm.classList.remove('hidden');
+            signupForm.classList.add('hidden');
+            loginTabBtn.classList.add('text-blue-500', 'border-blue-500');
+            signupTabBtn.classList.remove('text-blue-500', 'border-blue-500');
+        });
+
+        signupTabBtn.addEventListener('click', () => {
+            signupForm.classList.remove('hidden');
+            loginForm.classList.add('hidden');
+            signupTabBtn.classList.add('text-blue-500', 'border-blue-500');
+            loginTabBtn.classList.remove('text-blue-500', 'border-blue-500');
+        });
+
+        document.getElementById('signup-btn').addEventListener('click', () => {
+            const username = document.getElementById('signup-username').value;
+            const email = document.getElementById('signup-email').value;
+            const password = document.getElementById('signup-password').value;
+            authError.textContent = '';
+
+            if (!username || !email || !password) {
+                authError.textContent = 'All fields are required.';
+                return;
+            }
+
+            auth.createUserWithEmailAndPassword(email, password)
+                .then(userCredential => {
+                    const user = userCredential.user;
+                    db.ref('users/' + user.uid).set({
+                        username: username,
+                        email: email,
+                        wallet: 0,
+                        createdAt: new Date().toISOString()
+                    });
+                })
+                .catch(error => { authError.textContent = error.message; });
+        });
+
+        document.getElementById('login-btn').addEventListener('click', () => {
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+             authError.textContent = '';
+            auth.signInWithEmailAndPassword(email, password)
+                .catch(error => { authError.textContent = error.message; });
+        });
+        
+        auth.onAuthStateChanged(user => {
+            if (user) {
+                currentUser = user;
+                authPage.classList.add('hidden');
+                mainApp.classList.remove('hidden');
+                loadPage('home');
+                listenToUserChanges();
+            } else {
+                currentUser = null;
+                userDataCache = null;
+                authPage.classList.remove('hidden');
+                mainApp.classList.add('hidden');
+            }
+        });
+
+
+        // --- NAVIGATION ---
+        const contentArea = document.getElementById('content-area');
+        const navButtons = document.querySelectorAll('.nav-btn');
+
+        navButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const page = btn.dataset.page;
+                loadPage(page);
+                navButtons.forEach(b => b.classList.remove('bottom-nav-active'));
+                btn.classList.add('bottom-nav-active');
+            });
+        });
+
+        function loadPage(page) {
+            contentArea.innerHTML = 'Loading...';
+            switch(page) {
+                case 'home': renderHomePage(); break;
+                case 'tournaments': renderMyTournamentsPage(); break;
+                case 'wallet': renderWalletPage(); break;
+                case 'profile': renderProfilePage(); break;
+            }
+        }
+        
+        // --- PAGE RENDERERS ---
+        async function renderHomePage() {
+            contentArea.innerHTML = `
+                <h2 class="text-2xl font-bold text-gray-800 mb-4">Upcoming Tournaments</h2>
+                <div id="tournaments-list" class="space-y-4"></div>
+            `;
+            const tournamentsList = document.getElementById('tournaments-list');
+            const tournamentsRef = db.ref('tournaments').orderByChild('status').equalTo('Upcoming');
+            
+            tournamentsRef.on('value', snapshot => {
+                tournamentsList.innerHTML = '';
+                if (!snapshot.exists()) {
+                    tournamentsList.innerHTML = '<p class="text-gray-500">No upcoming tournaments. Check back soon!</p>';
+                    return;
+                }
+                snapshot.forEach(childSnapshot => {
+                    const tournamentId = childSnapshot.key;
+                    const tournament = childSnapshot.val();
+                    const card = document.createElement('div');
+                    card.className = "bg-blue-50 border border-blue-200 p-4 rounded-lg shadow-md";
+                    card.innerHTML = `
+                        <h3 class="font-bold text-lg text-blue-800">${tournament.title}</h3>
+                        <p class="text-gray-600">${tournament.gameName}</p>
+                        <div class="flex justify-between items-center mt-2 text-sm">
+                            <span class="text-green-600 font-semibold">Prize: रु${tournament.prizePool}</span>
+                            <span class="text-red-600 font-semibold">Fee: रु${tournament.entryFee}</span>
+                        </div>
+                        <button onclick="joinTournament('${tournamentId}')" class="mt-4 w-full text-white font-bold py-2 rounded-lg bg-gradient-to-r from-blue-500 to-teal-400 hover:opacity-90">Join Now</button>
+                    `;
+                    tournamentsList.appendChild(card);
+                });
+            });
+        }
+
+        async function renderMyTournamentsPage() {
+            contentArea.innerHTML = `
+                <div class="flex border-b border-gray-200 mb-4">
+                    <button id="upcoming-live-tab" class="flex-1 py-2 text-center font-semibold text-blue-500 border-b-2 border-blue-500">Upcoming/Live</button>
+                    <button id="completed-tab" class="flex-1 py-2 text-center font-semibold text-gray-500">Completed</button>
+                </div>
+                <div id="my-tournaments-list" class="space-y-4"></div>
+            `;
+            
+            const upcomingLiveTab = document.getElementById('upcoming-live-tab');
+            const completedTab = document.getElementById('completed-tab');
+
+            const loadUserTournaments = (statuses) => {
+                const listEl = document.getElementById('my-tournaments-list');
+                listEl.innerHTML = 'Loading...';
+
+                db.ref('tournaments').once('value', snapshot => {
+                    listEl.innerHTML = '';
+                    let found = false;
+                    snapshot.forEach(childSnapshot => {
+                        const tournamentId = childSnapshot.key;
+                        const t = childSnapshot.val();
+                        if (statuses.includes(t.status) && t.participants && t.participants[currentUser.uid]) {
+                            found = true;
+                            const card = document.createElement('div');
+                            card.className = "bg-teal-50 border border-teal-200 p-4 rounded-lg shadow-md";
+                            let buttonHtml = '';
+                            if (t.status === 'Live') {
+                                buttonHtml = `<button onclick="playGame('${tournamentId}')" class="mt-4 w-full text-white font-bold py-2 rounded-lg bg-gradient-to-r from-green-500 to-teal-500 hover:opacity-90">Play Game</button>`;
+                            }
+                            const participantStatus = t.participants[currentUser.uid].status || 'Participated';
+
+                            card.innerHTML = `
+                                <div class="flex justify-between items-start">
+                                    <div><h3 class="font-bold text-lg text-teal-800">${t.title}</h3><p class="text-gray-600">${t.gameName}</p></div>
+                                    <span class="text-sm font-semibold px-2 py-1 rounded-full ${t.status === 'Completed' ? 'bg-gray-200 text-gray-700' : 'bg-green-100 text-green-700'}">${t.status}</span>
+                                </div>
+                                ${t.status === 'Completed' ? `<p class="mt-2 font-semibold">Status: <span class="${participantStatus === 'Winner' ? 'text-yellow-500' : 'text-gray-600'}">${participantStatus}</span></p>` : ''}
+                                ${buttonHtml}
+                            `;
+                            listEl.appendChild(card);
+                        }
+                    });
+                     if (!found) { listEl.innerHTML = '<p class="text-gray-500">No tournaments found.</p>'; }
+                });
+            };
+
+            upcomingLiveTab.addEventListener('click', () => {
+                loadUserTournaments(['Upcoming', 'Live']);
+                upcomingLiveTab.classList.add('text-blue-500', 'border-blue-500');
+                completedTab.classList.remove('text-blue-500', 'border-blue-500');
+            });
+
+             completedTab.addEventListener('click', () => {
+                loadUserTournaments(['Completed']);
+                completedTab.classList.add('text-blue-500', 'border-blue-500');
+                upcomingLiveTab.classList.remove('text-blue-500', 'border-blue-500');
+            });
+            loadUserTournaments(['Upcoming', 'Live']);
+        }
+
+
+        async function renderWalletPage() {
+            const balance = userDataCache?.wallet || 0;
+            contentArea.innerHTML = `
+                <div class="bg-gradient-to-r from-blue-500 to-teal-400 text-white p-6 rounded-lg shadow-lg mb-6 text-center">
+                    <p class="text-sm opacity-80">Current Balance</p>
+                    <p class="text-4xl font-bold">रु${balance.toFixed(2)}</p>
+                </div>
+                <div class="grid grid-cols-2 gap-4 mb-6">
+                    <button onclick="openAddMoneyModal()" class="bg-white p-4 rounded-lg shadow-md text-center">
+                        <i class="fas fa-plus-circle text-2xl text-green-500 mb-2"></i>
+                        <p class="font-semibold text-gray-700">Add Money</p>
+                    </button>
+                    <button onclick="openWithdrawModal()" class="bg-white p-4 rounded-lg shadow-md text-center">
+                        <i class="fas fa-arrow-circle-down text-2xl text-red-500 mb-2"></i>
+                        <p class="font-semibold text-gray-700">Withdraw</p>
+                    </button>
+                </div>
+                <h3 class="text-xl font-bold text-gray-800 mb-4">Transaction History</h3>
+                <div id="transaction-history" class="space-y-3"></div>
+            `;
+            loadTransactionHistory();
+        }
+
+        async function renderProfilePage() {
+            contentArea.innerHTML = `
+                <div class="bg-white p-6 rounded-lg shadow-md mb-4 border border-gray-200">
+                    <div class="text-center mb-4">
+                        <i class="fas fa-user-circle text-6xl text-gray-400"></i>
+                        <h2 class="text-2xl font-bold text-gray-800 mt-2">${userDataCache?.username}</h2>
+                        <p class="text-gray-500">${userDataCache?.email}</p>
+                    </div>
+                     <div class="border-t pt-4">
+                        <label for="esewa-number" class="block text-sm font-medium text-gray-700 mb-1">Your eSewa Number</label>
+                        <input id="esewa-number" type="tel" placeholder="Enter your eSewa number" value="${userDataCache?.esewaNumber || ''}" class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400">
+                        <button id="save-esewa-btn" class="mt-3 w-full text-white font-bold py-2 rounded-lg bg-gradient-to-r from-blue-500 to-teal-400">Save</button>
+                    </div>
+                </div>
+                <button id="reset-password-btn" class="w-full bg-white border border-blue-200 text-blue-500 font-bold py-3 rounded-lg shadow-md mb-4 hover:bg-blue-50">Send Password Reset</button>
+                <button id="logout-btn" class="w-full text-white font-bold py-3 rounded-lg shadow-md bg-gradient-to-r from-red-500 to-orange-500 hover:opacity-90">Logout</button>
+            `;
+            
+            document.getElementById('logout-btn').addEventListener('click', () => auth.signOut());
+            document.getElementById('save-esewa-btn').addEventListener('click', () => {
+                const esewaNumber = document.getElementById('esewa-number').value;
+                db.ref('users/' + currentUser.uid).child('esewaNumber').set(esewaNumber)
+                    .then(() => alert('eSewa number saved!'))
+                    .catch(error => alert(error.message));
+            });
+            document.getElementById('reset-password-btn').addEventListener('click', () => {
+                auth.sendPasswordResetEmail(currentUser.email)
+                    .then(() => alert('Password reset email sent!'))
+                    .catch(error => alert(error.message));
+            });
+        }
+        
+        // --- DATA & STATE MANAGEMENT ---
+        const walletHeader = document.getElementById('wallet-balance-header');
+        function listenToUserChanges() {
+             const userRef = db.ref('users/' + currentUser.uid);
+             userRef.on('value', (snapshot) => {
+                userDataCache = snapshot.val();
+                if (userDataCache && typeof userDataCache.wallet !== 'undefined') {
+                    walletHeader.textContent = `रु${userDataCache.wallet.toFixed(2)}`;
+                }
+             });
+        }
+        
+        // --- WALLET & TRANSACTION REQUESTS ---
+        document.getElementById('add-money-confirm').addEventListener('click', submitDepositRequest);
+        document.getElementById('withdraw-money-confirm').addEventListener('click', requestWithdrawal);
+
+        async function submitDepositRequest() {
+            const amount = parseFloat(document.getElementById('add-money-amount').value);
+            if (isNaN(amount) || amount <= 0) {
+                alert('Please enter a valid amount.');
+                return;
+            }
+            
+            const depositRequest = {
+                userId: currentUser.uid,
+                username: userDataCache.username,
+                amount: amount,
+                status: 'pending',
+                timestamp: new Date().toISOString()
+            };
+            
+            await db.ref('depositRequests').push(depositRequest);
+            alert('Deposit request submitted! Please wait for admin approval.');
+            closeModal('add-money-modal');
+            document.getElementById('add-money-amount').value = '';
+        }
+
+        async function requestWithdrawal() {
+            const amount = parseFloat(document.getElementById('withdraw-money-amount').value);
+            if (isNaN(amount) || amount <= 0) {
+                alert('Please enter a valid amount.'); return;
+            }
+            if (!userDataCache?.esewaNumber) {
+                alert('Please save your eSewa number in your profile first.'); return;
+            }
+            if (amount > userDataCache.wallet) {
+                alert('Insufficient balance.'); return;
+            }
+
+            const userRef = db.ref('users/' + currentUser.uid);
+            // Deduct money immediately and create the request
+            await userRef.child('wallet').transaction(balance => (balance || 0) - amount);
+
+            const withdrawalRequest = {
+                userId: currentUser.uid,
+                username: userDataCache.username,
+                amount: amount,
+                userEsewaNumber: userDataCache.esewaNumber,
+                status: 'pending',
+                timestamp: new Date().toISOString()
+            };
+            await db.ref('withdrawalRequests').push(withdrawalRequest);
+            
+            // Log a transaction
+            await userRef.child('transactions').push().set({
+                amount: amount, type: 'debit',
+                description: 'Withdrawal Request (Pending)',
+                timestamp: new Date().toISOString()
+            });
+
+            alert('Withdrawal request submitted!');
+            closeModal('withdraw-money-modal');
+            document.getElementById('withdraw-money-amount').value = '';
+            loadPage('wallet');
+        }
+
+        function loadTransactionHistory() {
+            const historyEl = document.getElementById('transaction-history');
+            const transactionsRef = db.ref('users/' + currentUser.uid + '/transactions').limitToLast(10);
+            transactionsRef.on('value', snapshot => {
+                historyEl.innerHTML = '';
+                 if (!snapshot.exists()) {
+                    historyEl.innerHTML = '<p class="text-gray-500">No transactions yet.</p>'; return;
+                }
+                snapshot.forEach(childSnapshot => {
+                    const tx = childSnapshot.val();
+                    const isCredit = tx.type === 'credit';
+                    const card = document.createElement('div');
+                    card.className = `p-3 rounded-lg shadow-md flex justify-between items-center ${isCredit ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'}`;
+                    card.innerHTML = `
+                        <div>
+                            <p class="font-semibold text-gray-800">${tx.description}</p>
+                            <p class="text-xs text-gray-500">${new Date(tx.timestamp).toLocaleString()}</p>
+                        </div>
+                        <p class="font-bold ${isCredit ? 'text-green-600' : 'text-red-600'}">${isCredit ? '+' : '-'}रु${tx.amount.toFixed(2)}</p>
+                    `;
+                    historyEl.prepend(card);
+                });
+            });
+        }
+
+        // --- TOURNAMENT LOGIC ---
+        async function joinTournament(tournamentId) {
+            const tournamentRef = db.ref('tournaments/' + tournamentId);
+            const userRef = db.ref('users/' + currentUser.uid);
+            
+            try {
+                const tournamentSnapshot = await tournamentRef.once('value');
+                const tournament = tournamentSnapshot.val();
+
+                if (tournament.participants && tournament.participants[currentUser.uid]) {
+                    alert("You have already joined this tournament."); return;
+                }
+                if (userDataCache.wallet < tournament.entryFee) {
+                    alert("Insufficient balance to join."); return;
+                }
+                
+                await userRef.child('wallet').set(userDataCache.wallet - tournament.entryFee);
+                await tournamentRef.child('participants/' + currentUser.uid).set({
+                    username: userDataCache.username, joinedAt: new Date().toISOString(), status: 'Participated'
+                });
+                db.ref('users/' + currentUser.uid + '/transactions').push().set({
+                    amount: tournament.entryFee, type: 'debit',
+                    description: `Entry fee for ${tournament.title}`, timestamp: new Date().toISOString()
+                });
+
+                alert("Successfully joined the tournament!");
+                document.querySelector('button[data-page="tournaments"]').click();
+            } catch(error) {
+                alert("Failed to join tournament: " + error.message);
+            }
+        }
+        
+        // --- GAMEPLAY LOGIC ---
+        let currentTournamentId = null; let currentQuestionIndex = 0; let score = 0; let quizQuestions = [];
+        async function playGame(tournamentId) {
+            currentTournamentId = tournamentId;
+            const snapshot = await db.ref('tournaments/' + tournamentId).once('value');
+            const tournament = snapshot.val();
+            if (tournament.gameName.toLowerCase() === 'quiz') {
+                quizQuestions = tournament.questions || []; currentQuestionIndex = 0; score = 0; renderQuizQuestion();
+            } else if (tournament.gameName.toLowerCase() === 'rock, paper, scissors') { renderRPSGame(); }
+            openModal('game-modal', false);
+        }
+        function renderQuizQuestion() {
+            const gameModalContent = document.getElementById('game-modal-content');
+            if (currentQuestionIndex < quizQuestions.length) {
+                const q = quizQuestions[currentQuestionIndex];
+                gameModalContent.innerHTML = `<p class="text-sm text-gray-500 mb-2">Question ${currentQuestionIndex + 1}/${quizQuestions.length}</p><h3 class="text-xl font-bold text-gray-800 mb-4">${q.question}</h3><div class="space-y-3">${q.options.map((opt, index) => `<button class="w-full text-left p-3 border rounded-lg hover:bg-gray-100" onclick="handleQuizAnswer(${index})">${opt}</button>`).join('')}</div>`;
+            } else { finishQuiz(); }
+        }
+        function handleQuizAnswer(selectedIndex) { if (selectedIndex == quizQuestions[currentQuestionIndex].correctAnswer) { score++; } currentQuestionIndex++; renderQuizQuestion(); }
+        async function finishQuiz() {
+             const gameModalContent = document.getElementById('game-modal-content');
+             gameModalContent.innerHTML = `<h3 class="text-2xl font-bold text-center text-gray-800">Quiz Finished!</h3><p class="text-center text-gray-600 mt-2">Your final score is:</p><p class="text-5xl font-bold text-center text-blue-500 my-4">${score}</p><button onclick="closeModal('game-modal')" class="w-full mt-4 text-white font-bold py-2 rounded-lg bg-gradient-to-r from-blue-500 to-teal-400">Close</button>`;
+             await db.ref(`tournaments/${currentTournamentId}/participants/${currentUser.uid}/gameResult`).set(`Score: ${score}`);
+        }
+        function renderRPSGame() { document.getElementById('game-modal-content').innerHTML = `<h3 class="text-xl font-bold text-gray-800 mb-4 text-center">Rock, Paper, Scissors</h3><p class="text-center text-gray-500 mb-6">Choose your weapon!</p><div class="flex justify-around"><button onclick="playRPS('Rock')" class="text-4xl p-4 rounded-full bg-gray-200 hover:bg-gray-300">✊</button><button onclick="playRPS('Paper')" class="text-4xl p-4 rounded-full bg-gray-200 hover:bg-gray-300">✋</button><button onclick="playRPS('Scissors')" class="text-4xl p-4 rounded-full bg-gray-200 hover:bg-gray-300">✌️</button></div>`; }
+        async function playRPS(playerChoice) {
+            const choices = ['Rock', 'Paper', 'Scissors']; const computerChoice = choices[Math.floor(Math.random() * choices.length)];
+            let result = (playerChoice === computerChoice) ? 'Draw' : ((playerChoice === 'Rock' && computerChoice === 'Scissors') || (playerChoice === 'Paper' && computerChoice === 'Rock') || (playerChoice === 'Scissors' && computerChoice === 'Paper')) ? 'Win' : 'Loss';
+            document.getElementById('game-modal-content').innerHTML = `<h3 class="text-2xl font-bold text-center text-gray-800">You ${result}!</h3><p class="text-center text-gray-600 mt-2">You chose ${playerChoice}, PC chose ${computerChoice}.</p><button onclick="closeModal('game-modal')" class="w-full mt-6 text-white font-bold py-2 rounded-lg bg-gradient-to-r from-blue-500 to-teal-400">Close</button>`;
+            await db.ref(`tournaments/${currentTournamentId}/participants/${currentUser.uid}/gameResult`).set(result);
+        }
+
+        // --- UTILITY / MODALS ---
+        async function openAddMoneyModal() {
+            const snapshot = await db.ref('adminSettings/paymentDetails').once('value');
+            const details = snapshot.val();
+            document.getElementById('admin-esewa-number').textContent = details?.esewaNumber || 'Details not available.';
+            const qrCodeImg = document.getElementById('admin-qr-code');
+            if(details?.qrCodeUrl) {
+                qrCodeImg.src = details.qrCodeUrl;
+                qrCodeImg.classList.remove('hidden');
+            } else {
+                 qrCodeImg.classList.add('hidden');
+            }
+            openModal('add-money-modal');
+        }
+        function openWithdrawModal() {
+            const notice = document.getElementById('withdraw-notice');
+            const btn = document.getElementById('withdraw-money-confirm');
+            if(!userDataCache?.esewaNumber) {
+                notice.classList.remove('hidden');
+                btn.disabled = true;
+                btn.classList.add('opacity-50');
+            } else {
+                notice.classList.add('hidden');
+                btn.disabled = false;
+                btn.classList.remove('opacity-50');
+            }
+            openModal('withdraw-money-modal');
+        }
+        function openModal(modalId, flex = true) { const modal = document.getElementById(modalId); modal.classList.remove('hidden'); if(flex) modal.classList.add('flex'); }
+        function closeModal(modalId) { const modal = document.getElementById(modalId); modal.classList.add('hidden'); modal.classList.remove('flex'); }
+    </script>
+</body>
+</html>
